@@ -1,0 +1,471 @@
+{
+  "info": {
+    "name": "FixNow Backend API Tests",
+    "description": "Postman/Thunder Client collection covering authentication, booking, payments, FixBot, and admin APIs for FixNow.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "version": "1.0.0"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:4000/api" },
+    { "key": "valid_phone", "value": "+919876543210" },
+    { "key": "invalid_phone", "value": "12345" },
+    { "key": "otp_code", "value": "123456" },
+    { "key": "wrong_otp", "value": "000000" },
+    { "key": "expired_otp", "value": "111111" },
+    { "key": "customer_token", "value": "" },
+    { "key": "provider_token", "value": "" },
+    { "key": "admin_token", "value": "" },
+    { "key": "booking_id", "value": "" },
+    { "key": "part_id", "value": "" },
+    { "key": "payment_order_id", "value": "" },
+    { "key": "payment_signature", "value": "" },
+    { "key": "refund_id", "value": "" },
+    { "key": "provider_id", "value": "" },
+    { "key": "session_id", "value": "" },
+    { "key": "area", "value": "Bandra" },
+    { "key": "offer_text", "value": "10% off on your next AC service" }
+  ],
+  "item": [
+    {
+      "name": "Authentication Tests",
+      "item": [
+        {
+          "name": "Send OTP - valid phone number",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/send-otp", "host": ["{{base_url}}"], "path": ["auth", "send-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{valid_phone}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Response has success flag', function() { var json = pm.response.json(); pm.expect(json).to.have.property('success'); });"] }}],
+          "description": "Should successfully send OTP to a valid phone number."
+        },
+        {
+          "name": "Send OTP - invalid phone number",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/send-otp", "host": ["{{base_url}}"], "path": ["auth", "send-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{invalid_phone}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 400 or 422', function() { pm.expect(pm.response.code).to.be.oneOf([400, 422]); });","pm.test('Returns error code and message', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Invalid phone format should fail validation."
+        },
+        {
+          "name": "Verify OTP - correct OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/verify-otp", "host": ["{{base_url}}"], "path": ["auth", "verify-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{valid_phone}}\",\n  \"otp\": \"{{otp_code}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Returns token and user', function() { var json = pm.response.json(); pm.expect(json).to.have.property('token'); pm.expect(json).to.have.property('user'); });","if (pm.response.json().token) { pm.environment.set('customer_token', pm.response.json().token); }"] }}],
+          "description": "Should verify OTP and return an authentication token."
+        },
+        {
+          "name": "Verify OTP - wrong OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/verify-otp", "host": ["{{base_url}}"], "path": ["auth", "verify-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{valid_phone}}\",\n  \"otp\": \"{{wrong_otp}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 401 or 400', function() { pm.expect(pm.response.code).to.be.oneOf([400, 401]); });","pm.test('Returns invalid otp error', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Wrong OTP should be rejected by the API."
+        },
+        {
+          "name": "Verify OTP - expired OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/auth/verify-otp", "host": ["{{base_url}}"], "path": ["auth", "verify-otp"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"{{valid_phone}}\",\n  \"otp\": \"{{expired_otp}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 410 or 400', function() { pm.expect(pm.response.code).to.be.oneOf([400, 410]); });","pm.test('Returns expired otp error', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Expired OTP should return a validation failure."
+        },
+        {
+          "name": "Get profile - with valid token",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customer_token}}" }],
+            "url": { "raw": "{{base_url}}/auth/profile", "host": ["{{base_url}}"], "path": ["auth", "profile"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Profile fields exist', function() { var json = pm.response.json(); pm.expect(json).to.have.property('uid'); pm.expect(json).to.have.property('name'); });"] }}],
+          "description": "Authenticated profile retrieval should succeed."
+        },
+        {
+          "name": "Get profile - without token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{base_url}}/auth/profile", "host": ["{{base_url}}"], "path": ["auth", "profile"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 401', function() { pm.response.to.have.status(401); });","pm.test('Returns unauthorized error', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Unauthenticated request should fail with unauthorized status."
+        }
+      ]
+    },
+    {
+      "name": "Booking Tests",
+      "item": [
+        {
+          "name": "Create booking - all valid data",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/bookings", "host": ["{{base_url}}"], "path": ["bookings"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_type\": \"plumber\",\n  \"description\": \"Fix kitchen sink leakage\",\n  \"address\": {\n    \"line1\": \"12 House Road\",\n    \"city\": \"Mumbai\",\n    \"state\": \"Maharashtra\",\n    \"postalCode\": \"400001\",\n    \"lat\": 19.0760,\n    \"lng\": 72.8777\n  },\n  \"scheduled_at\": \"2026-06-03T10:00:00.000Z\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201 or 200', function() { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });","pm.test('Booking returned with id and status', function() { var json = pm.response.json(); pm.expect(json).to.have.property('booking_id'); pm.expect(json).to.have.property('status'); });","if (pm.response.json().booking_id) { pm.environment.set('booking_id', pm.response.json().booking_id); }"] }}],
+          "description": "Create a new booking with valid fields."
+        },
+        {
+          "name": "Create booking - no providers nearby",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/bookings", "host": ["{{base_url}}"], "path": ["bookings"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"service_type\": \"electrician\",\n  \"description\": \"Check remote rural panel\",\n  \"address\": {\n    \"line1\": \"Village Road\",\n    \"city\": \"Unknown\",\n    \"state\": \"Maharashtra\",\n    \"postalCode\": \"999999\",\n    \"lat\": 0.0000,\n    \"lng\": 0.0000\n  },\n  \"scheduled_at\": \"2026-06-05T09:00:00.000Z\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200 or 404', function() { pm.expect(pm.response.code).to.be.oneOf([200, 404]); });","pm.test('Returns provider availability message', function() { var json = pm.response.json(); pm.expect(json).to.have.property('message'); });"] }}],
+          "description": "Edge case where no nearby provider can be found. The API may still return a structured fallback message."
+        },
+        {
+          "name": "Accept booking - valid provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{provider_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/bookings/{{booking_id}}/accept", "host": ["{{base_url}}"], "path": ["bookings", "{{booking_id}}", "accept"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider_id\": \"{{provider_id}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Booking accepted response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('status'); });"] }}],
+          "description": "Provider accepts an existing booking."
+        },
+        {
+          "name": "Parts request - valid parts",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{provider_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/parts/request", "host": ["{{base_url}}"], "path": ["parts", "request"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booking_id\": \"{{booking_id}}\",\n  \"provider_id\": \"{{provider_id}}\",\n  \"customer_id\": \"{{customer_id}}\",\n  \"parts\": [\n    { \"part_id\": \"part_001\", \"part_name\": \"Copper Wire 2.5mm\", \"quantity\": 2, \"amount\": 240 }\n  ]\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200 or 201', function() { pm.expect(pm.response.code).to.be.oneOf([200, 201]); });","pm.test('Parts request created', function() { var json = pm.response.json(); pm.expect(json).to.have.property('request_id'); });","if (pm.response.json().request_id) { pm.environment.set('part_id', pm.response.json().request_id); }"] }}],
+          "description": "Provider requests parts for a booking."
+        },
+        {
+          "name": "Parts approve - customer approves",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/parts/approve", "host": ["{{base_url}}"], "path": ["parts", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{part_id}}\",\n  \"approved\": true\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Approval success response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('approved'); pm.expect(json.approved).to.be.true; });"] }}],
+          "description": "Customer approves the requested parts."
+        },
+        {
+          "name": "Parts decline - customer declines",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/parts/approve", "host": ["{{base_url}}"], "path": ["parts", "approve"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"request_id\": \"{{part_id}}\",\n  \"approved\": false\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Decline success response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('approved'); pm.expect(json.approved).to.be.false; });"] }}],
+          "description": "Customer declines the parts request."
+        },
+        {
+          "name": "Complete booking - valid OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{provider_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/bookings/{{booking_id}}/complete", "host": ["{{base_url}}"], "path": ["bookings", "{{booking_id}}", "complete"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"otp\": \"{{otp_code}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Booking completed response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('status'); pm.expect(json.status).to.equal('completed'); });"] }}],
+          "description": "Provider completes the booking using the valid service OTP."
+        },
+        {
+          "name": "Cancel booking - before acceptance",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/bookings/{{booking_id}}/cancel", "host": ["{{base_url}}"], "path": ["bookings", "{{booking_id}}", "cancel"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Change of plans\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200 or 202', function() { pm.expect(pm.response.code).to.be.oneOf([200, 202]); });","pm.test('Booking cancelled response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('status'); });"] }}],
+          "description": "Customer cancels a booking before it is accepted by a provider."
+        }
+      ]
+    },
+    {
+      "name": "Payment Tests",
+      "item": [
+        {
+          "name": "Create payment order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/payments/order", "host": ["{{base_url}}"], "path": ["payments", "order"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 4500,\n  \"currency\": \"INR\",\n  \"booking_id\": \"{{booking_id}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Order created successfully', function() { var json = pm.response.json(); pm.expect(json).to.have.property('order_id'); pm.expect(json).to.have.property('amount'); });","if (pm.response.json().order_id) { pm.environment.set('payment_order_id', pm.response.json().order_id); }"] }}],
+          "description": "Create a Razorpay payment order for a booking."
+        },
+        {
+          "name": "Verify payment - valid signature",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/payments/verify", "host": ["{{base_url}}"], "path": ["payments", "verify"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{payment_order_id}}\",\n  \"payment_id\": \"pay_valid_123\",\n  \"signature\": \"{{payment_signature}}\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Payment verified response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('status'); pm.expect(json.status).to.equal('verified'); });"] }}],
+          "description": "Verify payment signature and confirm payment success."
+        },
+        {
+          "name": "Verify payment - invalid signature",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/payments/verify", "host": ["{{base_url}}"], "path": ["payments", "verify"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_id\": \"{{payment_order_id}}\",\n  \"payment_id\": \"pay_invalid_123\",\n  \"signature\": \"invalid_signature\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 400 or 422', function() { pm.expect(pm.response.code).to.be.oneOf([400, 422]); });","pm.test('Returns signature verification error', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Invalid Razorpay signature should be rejected."
+        },
+        {
+          "name": "Request refund",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/payments/refund", "host": ["{{base_url}}"], "path": ["payments", "refund"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"booking_id\": \"{{booking_id}}\",\n  \"amount\": 4500,\n  \"reason\": \"Service not completed\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Refund requested response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('refund_id'); });","if (pm.response.json().refund_id) { pm.environment.set('refund_id', pm.response.json().refund_id); }"] }}],
+          "description": "Request a refund for an existing booking."
+        }
+      ]
+    },
+    {
+      "name": "FixBot Tests",
+      "item": [
+        {
+          "name": "Send message - book service intent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/chat/message", "host": ["{{base_url}}"], "path": ["chat", "message"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"I need a plumber today for a leaking pipe\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('FixBot returns intent data', function() { var json = pm.response.json(); pm.expect(json).to.have.property('response'); pm.expect(json).to.have.property('intent'); });"] }}],
+          "description": "FixBot should identify booking intent and respond with guidance."
+        },
+        {
+          "name": "Send message - track booking intent",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/chat/message", "host": ["{{base_url}}"], "path": ["chat", "message"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Where is my booking {{booking_id}}?\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Response includes tracking intent', function() { var json = pm.response.json(); pm.expect(json).to.have.property('intent'); pm.expect(json.intent).to.include('TRACK'); });"] }}],
+          "description": "FixBot should detect tracking intent and return booking status."
+        },
+        {
+          "name": "Send message - emergency keyword",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/chat/message", "host": ["{{base_url}}"], "path": ["chat", "message"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"There is a gas leak at my home\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Emergency response provided', function() { var json = pm.response.json(); pm.expect(json).to.have.property('emergency'); pm.expect(json.emergency).to.be.true; });"] }}],
+          "description": "Emergency keywords should trigger urgent FixBot guidance."
+        },
+        {
+          "name": "Send message - Telugu language",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/chat/message", "host": ["{{base_url}}"], "path": ["chat", "message"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"నా ఎయిర్컨్డీషనర్ పని చేయడం లేదు\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('FixBot responds in Telugu or detects language', function() { var json = pm.response.json(); pm.expect(json).to.have.property('response'); });"] }}],
+          "description": "Send a Telugu-language request and expect FixBot to detect the language."
+        }
+      ]
+    },
+    {
+      "name": "Admin Tests",
+      "item": [
+        {
+          "name": "Get dashboard - with admin token",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": { "raw": "{{base_url}}/admin/dashboard", "host": ["{{base_url}}"], "path": ["admin", "dashboard"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Dashboard object exists', function() { var json = pm.response.json(); pm.expect(json).to.have.property('overview'); pm.expect(json).to.have.property('bookings'); });"] }}],
+          "description": "Admin user should successfully retrieve dashboard metrics."
+        },
+        {
+          "name": "Get dashboard - with customer token",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customer_token}}" }],
+            "url": { "raw": "{{base_url}}/admin/dashboard", "host": ["{{base_url}}"], "path": ["admin", "dashboard"] }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 403 or 401', function() { pm.expect(pm.response.code).to.be.oneOf([401, 403]); });","pm.test('Returns authorization error', function() { var json = pm.response.json(); pm.expect(json).to.have.property('error'); });"] }}],
+          "description": "Non-admin user should be denied access to admin dashboard."
+        },
+        {
+          "name": "Verify provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/admin/providers/{{provider_id}}/verify", "host": ["{{base_url}}"], "path": ["admin", "providers", "{{provider_id}}", "verify"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Verified documents and service readiness\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Provider verified message exists', function() { var json = pm.response.json(); pm.expect(json).to.have.property('message'); });"] }}],
+          "description": "Admin verifies a provider account."
+        },
+        {
+          "name": "Suspend provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{admin_token}}" }
+            ],
+            "url": { "raw": "{{base_url}}/admin/providers/{{provider_id}}/suspend", "host": ["{{base_url}}"], "path": ["admin", "providers", "{{provider_id}}", "suspend"] },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Policy violation\"\n}"
+            }
+          },
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', function() { pm.response.to.have.status(200); });","pm.test('Provider suspended response', function() { var json = pm.response.json(); pm.expect(json).to.have.property('message'); });"] }}],
+          "description": "Admin suspends a provider for violations."
+        }
+      ]
+    }
+  ]
+}
